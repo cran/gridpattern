@@ -6,12 +6,15 @@
 #' @param fill Colour.
 #' @param fill2 Second colour.
 #' @param orientation vertical, horizontal, or radial.
-#' @param aspect_ratio Override aspect ratio.
+#' @param aspect_ratio Override aspect ratio.  If `NA` (default) use the aspect ratio of the current viewport.
 #' @param use_R4.1_gradients Whether to use the gradient feature introduced in R v4.1
 #'                           or use a `rasterGrob` approximation.
 #'                           Note not all graphic devices support the grid gradient feature.
-#' @param key_scale_factor Additional scale factor for legend.
+#' @param key_scale_factor Additional scale factor (zoom) for a legend key.
+#'                         See the `legend` argument of [patternGrob()].
 #' @param res Assumed resolution (in pixels per graphic device inch) to use when creating array pattern.
+#'            If `NULL` (the default) then `getOption("ggpattern_res")` or else
+#'            (a little more than) the resolution of the graphics device the pattern is drawn on.
 #' @return A grid grob object invisibly.  If `draw` is `TRUE` then also draws to the graphic device as a side effect.
 #' @examples
 #'  if (requireNamespace("magick") && capabilities("png")) {
@@ -37,9 +40,9 @@ grid.pattern_gradient <- function(
 		"ggpattern_use_R4.1_gradients",
 		getOption("ggpattern_use_R4.1_features")
 	),
-	aspect_ratio = 1,
+	aspect_ratio = NA,
 	key_scale_factor = 1,
-	res = getOption("ggpattern_res", 72),
+	res = NULL,
 	default.units = "npc",
 	name = NULL,
 	gp = gpar(),

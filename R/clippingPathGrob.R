@@ -3,7 +3,11 @@
 #' `clippingPathGrob()` clips a grob using another grob to specify the clipping path
 #'
 #' @param clippee Grob to be clipped
-#' @param clipper Grob that defines clipping region
+#' @param clipper Grob that defines clipping region.
+#'                Like native clipping paths the raster fallbacks ignore its graphical parameters
+#'                (e.g. a stroke or a semi-transparent fill)
+#'                although if `use_R4.1_clipping` is `FALSE` and the `png_device` doesn't support clipping paths
+#'                only its filled shapes (not e.g. lines or text) clip.
 #' @param use_R4.1_clipping If `TRUE` use the grid clipping path feature introduced in R v4.1.0.
 #'                          If `FALSE` do a `rasterGrob` approximation.
 #'                          If `NULL` try to guess an appropriate choice.
@@ -13,9 +17,13 @@
 #'                   If `NULL` and suggested package `ragg` is available
 #'                   and versions are high enough we directly capture clipped raster via [ragg::agg_capture()].
 #'                   Otherwise we will use `png_device`
-#'                   (default [ragg::agg_png()] if available else [grDevices::png()]) and [png::readPNG()]
+#'                   (default `grDevices::png(type = "cairo")` if R has Cairo and PNG support
+#'                   else [ragg::agg_png()] if available else [grDevices::png()])
+#'                   and [png::readPNG()]
 #'                   to manually compute a clipped raster.
 #' @param res Resolution of desired `rasterGrob` in pixels per inch if `use_R4.1_clipping` is `FALSE`.
+#'            If `NULL` (the default) or `NA` then `getOption("ggpattern_res")` or else
+#'            (a little more than) the resolution of the graphics device it is drawn on.
 #' @return A `grid` grob
 #' @inheritParams grid::polygonGrob
 #' @examples
@@ -44,7 +52,7 @@ clippingPathGrob <- function(
 		getOption("ggpattern_use_R4.1_features")
 	),
 	png_device = NULL,
-	res = getOption("ggpattern_res", 72),
+	res = NULL,
 	name = NULL,
 	gp = gpar(),
 	vp = NULL
@@ -65,7 +73,7 @@ clippingPathGrob <- function(
 #' @export
 makeContent.clipping_path <- function(x) {
 	current_dev <- grDevices::dev.cur()
-	on.exit(grDevices::dev.set(current_dev))
+	on.exit(restore_dev(current_dev), add = TRUE)
 
 	use_R4.1_clipping <- x$use_R4.1_clipping
 	if (is.null(use_R4.1_clipping)) {
@@ -74,23 +82,34 @@ makeContent.clipping_path <- function(x) {
 		use_R4.1_clipping <- as.logical(use_R4.1_clipping)
 	}
 
-	stopifnot(getRversion() >= '4.1.0' || !use_R4.1_clipping)
+	# (only the raster fallback uses (and so checks) the resolution)
+	res <- if (use_R4.1_clipping) NULL else raster_res(x$res)
 
 	if (use_R4.1_clipping) {
 		grob <- grobTree(x$clippee, vp = viewport(clip = x$clipper), name = "clip")
+	} else if (is.null(region <- raster_region(x$clipper, res, stroke = FALSE))) {
+		# the clipper doesn't overlap the viewport
+		grob <- nullGrob(name = "clip")
 	} else if (
 		is.null(x$png_device) &&
-			getRversion() >= '4.1.0' &&
 			requireNamespace("ragg", quietly = TRUE) &&
 			packageVersion("ragg") >= '1.2.0'
 	) {
-		grob <- gridpattern_clip_agg_capture(x$clippee, x$clipper, x$res)
+		grob <- gridpattern_clip_agg_capture(x$clippee, x$clipper, res, region)
 	} else {
 		png_device <- x$png_device %||% default_png_device()
 		if (device_supports_clipping(png_device)) {
-			grob <- gridpattern_clip_raster_straight(x$clippee, x$clipper, x$res, png_device)
+			grob <- gridpattern_clip_raster_straight(
+				x$clippee,
+				x$clipper,
+				res,
+				png_device,
+				region
+			)
 		} else {
-			grob <- gridpattern_clip_raster_manual(x$clippee, x$clipper, x$res, png_device)
+			masker <- clipper_masker(x$clipper)
+			grob <- gridpattern_mask_raster_manual(x$clippee, masker, res, png_device, region)
+			grob <- editGrob(grob, name = "clip")
 		}
 	}
 
@@ -99,84 +118,55 @@ makeContent.clipping_path <- function(x) {
 }
 
 device_supports_clipping <- function(png_device) {
-	current_dev <- grDevices::dev.cur()
-	if (current_dev > 1) {
-		on.exit(grDevices::dev.set(current_dev))
-	}
 	png_file <- tempfile(fileext = ".png")
 	on.exit(unlink(png_file), add = TRUE)
-	png_device(png_file)
-	value <- guess_has_R4.1_features("clippingPaths")
-	dev.off()
-	value
+	with_temp_dev(function() png_device(png_file), guess_has_R4.1_features("clippingPaths"))
 }
 
-gridpattern_clip_agg_capture <- function(clippee, clipper, res) {
-	current_dev <- grDevices::dev.cur()
-	if (current_dev > 1) {
-		on.exit(grDevices::dev.set(current_dev))
-	}
-	height <- res * convertHeight(unit(1, "npc"), "in", valueOnly = TRUE)
-	width <- res * convertWidth(unit(1, "npc"), "in", valueOnly = TRUE)
+gridpattern_clip_agg_capture <- function(clippee, clipper, res, region = full_region()) {
+	px <- region_pixels(region, res)
+	clippee <- in_region(clippee, region)
+	clipper <- in_region(clipper, region)
 
-	ragg::agg_capture(height = height, width = width, res = res, bg = "transparent")
-	grob <- clippingPathGrob(clippee, clipper, use_R4.1_clipping = TRUE)
-	grid.draw(grob)
-	raster_clipped <- dev.capture(native = FALSE)
-	dev.off()
-	grid::rasterGrob(raster_clipped)
+	raster_clipped <- draw_agg_capture(
+		px,
+		res,
+		grid.draw(clippingPathGrob(clippee, clipper, use_R4.1_clipping = TRUE))
+	)
+	region_raster(raster_clipped, region, name = "clip")
 }
 
-gridpattern_clip_raster_straight <- function(clippee, clipper, res, png_device) {
-	current_dev <- grDevices::dev.cur()
-	if (current_dev > 1) {
-		on.exit(grDevices::dev.set(current_dev))
-	}
-	height <- res * convertHeight(unit(1, "npc"), "in", valueOnly = TRUE)
-	width <- res * convertWidth(unit(1, "npc"), "in", valueOnly = TRUE)
+gridpattern_clip_raster_straight <- function(
+	clippee,
+	clipper,
+	res,
+	png_device,
+	region = full_region()
+) {
+	px <- region_pixels(region, res)
+	clippee <- in_region(clippee, region)
+	clipper <- in_region(clipper, region)
 
-	png_clipped <- tempfile(fileext = ".png")
-	on.exit(unlink(png_clipped), add = TRUE)
-	png_device(png_clipped, height = height, width = width, res = res, bg = "transparent")
-	grob <- clippingPathGrob(clippee, clipper, use_R4.1_clipping = TRUE)
-	grid.draw(grob)
-	dev.off()
-
-	raster_clipped <- png::readPNG(png_clipped, native = FALSE)
-	grid::rasterGrob(raster_clipped)
+	raster_clipped <- draw_png_array(
+		png_device,
+		px,
+		res,
+		grid.draw(clippingPathGrob(clippee, clipper, use_R4.1_clipping = TRUE))
+	)
+	region_raster(raster_clipped, region, name = "clip")
 }
 
-gridpattern_clip_raster_manual <- function(clippee, clipper, res, png_device) {
-	current_dev <- grDevices::dev.cur()
-	if (current_dev > 1) {
-		on.exit(grDevices::dev.set(current_dev))
+# Without native clipping paths a clipper is an alpha mask of its filled shapes:
+# like native clipping paths ignore its (and its children's) graphical parameters
+# (the fill colour doesn't matter: only its alpha channel is used)
+clipper_masker <- function(clipper) {
+	clipper_gp(forceGrob(clipper))
+}
+
+clipper_gp <- function(grob) {
+	grob$gp <- gpar(fill = "black", col = NA, lwd = 0, alpha = 1)
+	if (inherits(grob, "gTree")) {
+		grob$children[] <- lapply(grob$children, clipper_gp)
 	}
-	height <- res * convertHeight(unit(1, "npc"), "in", valueOnly = TRUE)
-	width <- res * convertWidth(unit(1, "npc"), "in", valueOnly = TRUE)
-
-	png_clippee <- tempfile(fileext = ".png")
-	on.exit(unlink(png_clippee), add = TRUE)
-	png_device(png_clippee, height = height, width = width, res = res, bg = "transparent")
-	grid.draw(clippee)
-	dev.off()
-
-	png_clipper <- tempfile(fileext = ".png")
-	on.exit(unlink(png_clipper), add = TRUE)
-	png_device(png_clipper, height = height, width = width, res = res, bg = "transparent")
-	pushViewport(viewport(gp = gpar(lwd = 0, col = NA, fill = "black")))
-	grid.draw(clipper)
-	popViewport()
-	dev.off()
-
-	raster_clippee <- png::readPNG(png_clippee, native = FALSE)
-	raster_clipper <- png::readPNG(png_clipper, native = FALSE)
-	clip_region <- apply(raster_clipper, c(1, 2), function(x) any(x > 0))
-	if (length(dim(raster_clippee) == 2)) {
-		raster_clippee[!clip_region] <- 0
-	} else {
-		for (j in seq_len(dim(raster_clippee)[3])) {
-			raster_clippee[!clip_region, j] <- 0
-		}
-	}
-	rasterGrob(raster_clippee, name = "clip")
+	grob
 }

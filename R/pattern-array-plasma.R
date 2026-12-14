@@ -9,6 +9,8 @@
 #'   if (requireNamespace("magick")) {
 #'     x_hex <- 0.5 + 0.5 * cos(seq(2 * pi / 4, by = 2 * pi / 6, length.out = 6))
 #'     y_hex <- 0.5 + 0.5 * sin(seq(2 * pi / 4, by = 2 * pi / 6, length.out = 6))
+#'     # the plasma is pseudorandom: seed it for a reproducible image
+#'     magick::magick_set_seed(42)
 #'     grid.pattern_plasma(x_hex, y_hex, fill = "green")
 #'   }
 #' @seealso [grid.pattern_ambient()] provides a noise pattern using the `ambient` package.
@@ -22,9 +24,9 @@ grid.pattern_plasma <- function(
 	fill = gp$fill %||% "grey80",
 	scale = 1,
 	alpha = gp$alpha %||% NA_real_,
-	aspect_ratio = 1,
+	aspect_ratio = NA,
 	key_scale_factor = 1,
-	res = getOption("ggpattern_res", 72),
+	res = NULL,
 	default.units = "npc",
 	name = NULL,
 	gp = gpar(),
@@ -84,17 +86,11 @@ create_magick_plasma_img <- function(width = 100, height = 100, colour) {
 	#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	# Create a pattern image of the required size
 	#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-	pseudo <- "plasma:"
-	img <- magick::image_blank(width, height, pseudo_image = pseudo)
-	img <- magick::image_convert(img, colorspace = 'gray', depth = 8)
-	img <- magick::image_blur(img, radius = 2)
-
-	#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-	# Make the white transparent
-	# Colorize the black pixels into the desired colour
-	#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-	img <- magick::image_transparent(img, 'white')
-	img <- magick::image_colorize(img, opacity = 50, colour)
-
-	img
+	magick::image_blank(width, height, pseudo_image = "plasma:") |>
+		magick::image_convert(colorspace = 'gray', depth = 8) |>
+		magick::image_blur(radius = 2) |>
+		# Make the white transparent
+		magick::image_transparent('white') |>
+		# Colorize the black pixels into the desired colour
+		magick::image_colorize(opacity = 50, colour)
 }

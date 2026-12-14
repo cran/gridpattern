@@ -12,9 +12,9 @@ grid.pattern_plasma(
   fill = gp$fill \%||\% "grey80",
   scale = 1,
   alpha = gp$alpha \%||\% NA_real_,
-  aspect_ratio = 1,
+  aspect_ratio = NA,
   key_scale_factor = 1,
-  res = getOption("ggpattern_res", 72),
+  res = NULL,
   default.units = "npc",
   name = NULL,
   gp = gpar(),
@@ -38,11 +38,14 @@ All locations within the same \code{id} belong to the same boundary.}
 
 \item{alpha}{Alpha (between 0 and 1) or \code{NA} (default, preserves colors' alpha value).}
 
-\item{aspect_ratio}{Override aspect ratio.}
+\item{aspect_ratio}{Override aspect ratio.  If \code{NA} (default) use the aspect ratio of the current viewport.}
 
-\item{key_scale_factor}{Additional scale factor for legend.}
+\item{key_scale_factor}{Additional scale factor (zoom) for a legend key.
+See the \code{legend} argument of \code{\link[=patternGrob]{patternGrob()}}.}
 
-\item{res}{Assumed resolution (in pixels per graphic device inch) to use when creating array pattern.}
+\item{res}{Assumed resolution (in pixels per graphic device inch) to use when creating array pattern.
+If \code{NULL} (the default) then \code{getOption("ggpattern_res")} or else
+(a little more than) the resolution of the graphics device the pattern is drawn on.}
 
 \item{default.units}{A string indicating the default units to use if \code{x} or \code{y}
 are only given as numeric vectors.}
@@ -68,6 +71,8 @@ A grid grob object invisibly.  If \code{draw} is \code{TRUE} then also draws to 
   if (requireNamespace("magick")) {
     x_hex <- 0.5 + 0.5 * cos(seq(2 * pi / 4, by = 2 * pi / 6, length.out = 6))
     y_hex <- 0.5 + 0.5 * sin(seq(2 * pi / 4, by = 2 * pi / 6, length.out = 6))
+    # the plasma is pseudorandom: seed it for a reproducible image
+    magick::magick_set_seed(42)
     grid.pattern_plasma(x_hex, y_hex, fill = "green")
   }
 }

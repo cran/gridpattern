@@ -22,7 +22,7 @@ grid.pattern_wave(
   frequency = 1/spacing,
   alpha = gp$alpha \%||\% NA_real_,
   linetype = gp$lty \%||\% 1,
-  linewidth = size \%||\% gp$lwd \%||\% 1,
+  linewidth = size \%||\% gp$lwd \%||\% 0.5,
   size = NULL,
   grid = "square",
   type = "indented",
@@ -61,7 +61,9 @@ All locations within the same \code{id} belong to the same boundary.}
 
 \item{yoffset}{Shift pattern along y axis (in \code{units} units).}
 
-\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{amplitude}, \code{frequency}, \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.}
+\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{amplitude}, \code{frequency}, \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.
+Either \dQuote{snpc} (lengths relative to the viewport) or an absolute unit such as \dQuote{cm} or \dQuote{in}
+(\dQuote{npc}, \dQuote{native}, and \dQuote{null} aren't allowed).}
 
 \item{amplitude}{Wave amplitude (in \code{units} units)}
 

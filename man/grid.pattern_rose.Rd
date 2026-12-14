@@ -24,12 +24,12 @@ grid.pattern_rose(
   rot = 0,
   alpha = gp$alpha \%||\% NA_real_,
   linetype = gp$lty \%||\% 1,
-  linewidth = size \%||\% gp$lwd \%||\% 1,
+  linewidth = size \%||\% gp$lwd \%||\% 0.5,
   size = NULL,
   use_R4.1_masks = getOption("ggpattern_use_R4.1_masks",
     getOption("ggpattern_use_R4.1_features")),
   png_device = NULL,
-  res = getOption("ggpattern_res", 72),
+  res = NULL,
   default.units = "npc",
   name = NULL,
   gp = gpar(),
@@ -61,7 +61,9 @@ All locations within the same \code{id} belong to the same boundary.}
 
 \item{yoffset}{Shift pattern along y axis (in \code{units} units).}
 
-\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.}
+\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.
+Either \dQuote{snpc} (lengths relative to the viewport) or an absolute unit such as \dQuote{cm} or \dQuote{in}
+(\dQuote{npc}, \dQuote{native}, and \dQuote{null} aren't allowed).}
 
 \item{frequency}{The \dQuote{angular frequency} parameter of the rose pattern.}
 
@@ -98,10 +100,14 @@ Note not all graphic devices support the grid mask feature.}
 If \code{NULL} and suggested package \code{ragg} is available
 and versions are high enough we directly capture masked raster via \code{\link[ragg:agg_capture]{ragg::agg_capture()}}.
 Otherwise we will use \code{png_device}
-(default \code{\link[ragg:agg_png]{ragg::agg_png()}} if available else \code{\link[grDevices:png]{grDevices::png()}}) and \code{\link[png:readPNG]{png::readPNG()}}
+(default \code{grDevices::png(type = "cairo")} if R has Cairo and PNG support
+else \code{\link[ragg:agg_png]{ragg::agg_png()}} if available else \code{\link[grDevices:png]{grDevices::png()}})
+and \code{\link[png:readPNG]{png::readPNG()}}
 to manually compute a masked raster.}
 
-\item{res}{Resolution of desired \code{rasterGrob} in pixels per inch if \code{use_R4.1_masks} is \code{FALSE}.}
+\item{res}{Resolution of desired \code{rasterGrob} in pixels per inch if \code{use_R4.1_masks} is \code{FALSE}.
+If \code{NULL} (the default) or \code{NA} then \code{getOption("ggpattern_res")} or else
+(a little more than) the resolution of the graphics device it is drawn on.}
 
 \item{default.units}{A string indicating the default units to use if \code{x} or \code{y}
 are only given as numeric vectors.}

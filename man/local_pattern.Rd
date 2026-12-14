@@ -2,7 +2,8 @@
 % Please edit documentation in R/registry.R
 \name{local_pattern}
 \alias{local_pattern}
-\title{Temporarily register a pattern}
+\alias{local_prefer_pattern}
+\title{Temporarily register a pattern or set a preference}
 \usage{
 local_pattern(
   name,
@@ -10,9 +11,13 @@ local_pattern(
   kind = c("geometry", "array"),
   defaults = list(),
   unprefixed = character(),
+  key_scaling = c(pattern_spacing = 1, pattern_xoffset = 1, pattern_yoffset = 1),
   env = caller_env(),
+  prefer = FALSE,
   .local_envir = parent.frame()
 )
+
+local_prefer_pattern(pattern, must_exist = NA, .local_envir = parent.frame())
 }
 \arguments{
 \item{name}{Pattern name.  Must not contain \code{":"}.}
@@ -26,7 +31,8 @@ returning a grid grob that lies within the boundary
 \code{boundary_df} is a data frame with \code{x}, \code{y}, and \code{id} columns
 describing the boundary polygon(s) in \dQuote{npc} coordinates,
 \code{aspect_ratio} is the (best guess) aspect ratio of the viewport, and
-\code{legend} is whether the pattern is being drawn in a \code{{ggpattern}} legend key.}
+\code{legend} is a logical value of whether the pattern is being drawn in a legend key
+(e.g. by \code{{ggpattern}}; see the \code{legend} argument of \code{\link[=patternGrob]{patternGrob()}}).}
 \item{array}{\verb{function(width, height, params, legend)}
 returning a 3D array of RGBA values (all values in the range [0, 1])
 which \code{{gridpattern}} will mask to the boundary.
@@ -50,8 +56,16 @@ or \code{list(pattern_size = function(params, gp) gp$fontsize \%||\% 12)}.
 These replace the generic defaults for parameters that weren't supplied.
 The remaining generic defaults are filled in first and then these in the order given
 so a function default may use any generic parameter and any earlier pattern-specific default.
-Note \code{{ggpattern}} supplies its own (generic) defaults for most of its pattern aesthetics
-so these will mainly be used with \code{\link[=grid.pattern]{grid.pattern()}} / \code{\link[=patternGrob]{patternGrob()}}.}
+Defaults are always computed from the parameters as drawn in the plot
+(any legend key zoom of \code{key_scaling} is applied afterwards)
+e.g. \code{list(pattern_spacing = 0.025, pattern_key_scale_factor = function(params, gp) min(1, 0.025 / params$pattern_spacing))}
+zooms out a legend key more for larger spacings.
+With \code{{ggpattern}} (>= 1.4.0) these also apply to any \code{pattern_} aesthetic
+the user doesn't map or set (\code{{ggpattern}} passes unset aesthetics as \code{NaN}).
+\code{{ggpattern}} 1.3.1 and earlier supply their own defaults for most \code{pattern_} aesthetics
+so with them these mainly apply with \code{\link[=grid.pattern]{grid.pattern()}} / \code{\link[=patternGrob]{patternGrob()}}.
+Unprefixed \code{{ggplot2}} aesthetics (see \code{unprefixed}) such as \code{fill}
+may be set by the geom's own defaults so their defaults may not apply with \code{{ggpattern}}.}
 
 \item{unprefixed}{A character vector of parameter names without the \code{pattern_} prefix
 that the pattern reads so that \code{defaults} may set them.
@@ -64,21 +78,74 @@ Since such patterns are rare any other unprefixed name
 (e.g. \code{fill} or \code{spacing} instead of \code{pattern_fill} or \code{pattern_spacing})
 is an error of class \code{"gridpattern_error_unprefixed_defaults"}.}
 
+\item{key_scaling}{A named numeric vector of the parameters that a numeric \code{legend} key
+(see \code{\link[=patternGrob]{patternGrob()}}) zooms by \code{pattern_key_scale_factor}
+if \code{pattern_units} isn't \dQuote{snpc}
+(\dQuote{snpc} lengths are instead zoomed by the larger legend viewport).
+Each value is the power of \code{pattern_key_scale_factor} the parameter is multiplied by:
+\code{1} for a length in \code{pattern_units} units and \code{-1} for an inverse length
+e.g. the "wave" pattern uses
+\code{c(pattern_spacing = 1, pattern_xoffset = 1, pattern_yoffset = 1, pattern_amplitude = 1, pattern_frequency = -1)}.
+This is the complete set of zoomed parameters (it replaces rather than adds to the default)
+so leave out \code{pattern_spacing}, \code{pattern_xoffset}, or \code{pattern_yoffset}
+if the pattern doesn't use them as lengths.
+Applies to both supplied and default parameter values
+after all the defaults are filled in.
+Names must be \code{pattern_} prefixed unless listed in \code{unprefixed}.}
+
 \item{env}{The environment used to determine the \dQuote{owner} of the pattern.
 If writing a function that registers patterns on behalf of its caller
 add an \code{env = rlang::caller_env()} argument to that function and pass it on.}
 
-\item{.local_envir}{The environment whose exit should undo \code{local_pattern()}'s registration.}
+\item{prefer}{If \code{TRUE} also prefer the registered pattern (see \code{\link[=prefer_pattern]{prefer_pattern()}})
+until \code{.local_envir} exits.}
+
+\item{.local_envir}{The environment whose exit should undo the registration (or preferences).}
+
+\item{pattern}{The qualified names \code{"owner::name"} of the preferred patterns
+(see \code{\link[=prefer_pattern]{prefer_pattern()}}).}
+
+\item{must_exist}{What to do if a preferred pattern isn't (yet) registered.
+If \code{TRUE} throw an error, if \code{NA} throw a warning, and if \code{FALSE} do nothing.
+In all cases the preference is set (unless there is an error) and
+takes effect once the pattern is registered e.g. once its package is loaded.
+If \code{FALSE} the existence of the patterns isn't checked at all
+(in particular their packages aren't loaded),
+which is useful in an \code{.Rprofile}
+or to prefer a user pattern before it is registered.
+Otherwise the packages of the preferred patterns are loaded (if installed).
+\code{must_exist} likewise controls what happens if the user has more than one
+pattern with that name (only possible via the legacy
+\code{ggpattern_geometry_funcs} / \code{ggpattern_array_funcs} options,
+see \code{\link[=register_pattern]{register_pattern()}}) since a preference can't choose between them
+(an error is thrown once the pattern is used).}
 }
 \value{
 \code{local_pattern()} invisibly returns the
 previous registration (a list) or \code{NULL} if there wasn't one.
+\code{local_prefer_pattern()} invisibly returns a character vector of the
+qualified names of the previous preferences (\code{character(0)} if there weren't any).
 }
 \description{
 \code{local_pattern()} registers a pattern (see \code{\link[=register_pattern]{register_pattern()}})
 until the current function (or test, see \code{.local_envir}) exits
 and then restores the previous registration (if any).
-Requires the suggested \code{{withr}} package.
+\code{local_prefer_pattern()} sets pattern preferences (see \code{\link[=prefer_pattern]{prefer_pattern()}})
+until the current function (or test) exits
+and then restores the previous preferences (if any) for those bare pattern names.
+Both require the suggested \code{{withr}} package.
+}
+\details{
+Like \code{\link[=register_pattern]{register_pattern()}} the owner of the pattern registered by \code{local_pattern()}
+is determined by \code{env}.
+In particular, since \code{{testthat}} evaluates a package's tests in an environment
+that inherits from the package namespace,
+\code{local_pattern("name", fn)} in a package's tests registers \code{"pkg::name"}
+(use \code{env = globalenv()} to register \code{"R_GlobalEnv::name"} instead).
+In package tests prefer referring to the pattern by its qualified name \code{"pkg::name"}
+(which doesn't depend on preferences nor on which other packages are loaded)
+and only use \code{prefer = TRUE} when bare names must resolve to your pattern
+(e.g. to test code that uses bare names or to deliberately shadow a builtin pattern).
 }
 \examples{
 create_pattern_polygon <- function(params, boundary_df, aspect_ratio, legend = FALSE) {
@@ -92,12 +159,28 @@ draw_polygon <- function() {
   grid::grid.newpage()
   grid.pattern("polygon", x_hex, y_hex, fill = "red")
 }
-# don't clobber (or be confused by) any pre-existing "polygon" pattern
-if (requireNamespace("withr", quietly = TRUE) && !has_pattern("polygon")) {
+# skip if there is already a "polygon" pattern (which could conflict with ours)
+if (requireNamespace("withr", quietly = TRUE) && !has_registered_pattern("polygon")) {
   draw_polygon()
 }
 print(has_pattern("polygon"))
+
+# temporarily prefer the user's "fill" pattern over the builtin "fill" pattern
+draw_fill <- function() {
+  local_pattern("fill", create_pattern_polygon, env = globalenv(), prefer = TRUE)
+  grid::grid.newpage()
+  grid.pattern("fill", x_hex, y_hex, fill = "blue")
+}
+# skip if the user already has a "fill" pattern
+# (one set by the legacy `ggpattern_geometry_funcs` option would conflict with ours)
+if (
+  requireNamespace("withr", quietly = TRUE) &&
+    !has_registered_pattern("R_GlobalEnv::fill")
+) {
+  draw_fill()
+}
 }
 \seealso{
-\code{\link[=register_pattern]{register_pattern()}} to (permanently) register patterns.
+\code{\link[=register_pattern]{register_pattern()}} to (permanently) register patterns and
+\code{\link[=prefer_pattern]{prefer_pattern()}} to (permanently) set preferences.
 }

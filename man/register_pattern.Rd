@@ -11,6 +11,7 @@ register_pattern(
   kind = c("geometry", "array"),
   defaults = list(),
   unprefixed = character(),
+  key_scaling = c(pattern_spacing = 1, pattern_xoffset = 1, pattern_yoffset = 1),
   env = caller_env()
 )
 
@@ -28,7 +29,8 @@ returning a grid grob that lies within the boundary
 \code{boundary_df} is a data frame with \code{x}, \code{y}, and \code{id} columns
 describing the boundary polygon(s) in \dQuote{npc} coordinates,
 \code{aspect_ratio} is the (best guess) aspect ratio of the viewport, and
-\code{legend} is whether the pattern is being drawn in a \code{{ggpattern}} legend key.}
+\code{legend} is a logical value of whether the pattern is being drawn in a legend key
+(e.g. by \code{{ggpattern}}; see the \code{legend} argument of \code{\link[=patternGrob]{patternGrob()}}).}
 \item{array}{\verb{function(width, height, params, legend)}
 returning a 3D array of RGBA values (all values in the range [0, 1])
 which \code{{gridpattern}} will mask to the boundary.
@@ -52,8 +54,16 @@ or \code{list(pattern_size = function(params, gp) gp$fontsize \%||\% 12)}.
 These replace the generic defaults for parameters that weren't supplied.
 The remaining generic defaults are filled in first and then these in the order given
 so a function default may use any generic parameter and any earlier pattern-specific default.
-Note \code{{ggpattern}} supplies its own (generic) defaults for most of its pattern aesthetics
-so these will mainly be used with \code{\link[=grid.pattern]{grid.pattern()}} / \code{\link[=patternGrob]{patternGrob()}}.}
+Defaults are always computed from the parameters as drawn in the plot
+(any legend key zoom of \code{key_scaling} is applied afterwards)
+e.g. \code{list(pattern_spacing = 0.025, pattern_key_scale_factor = function(params, gp) min(1, 0.025 / params$pattern_spacing))}
+zooms out a legend key more for larger spacings.
+With \code{{ggpattern}} (>= 1.4.0) these also apply to any \code{pattern_} aesthetic
+the user doesn't map or set (\code{{ggpattern}} passes unset aesthetics as \code{NaN}).
+\code{{ggpattern}} 1.3.1 and earlier supply their own defaults for most \code{pattern_} aesthetics
+so with them these mainly apply with \code{\link[=grid.pattern]{grid.pattern()}} / \code{\link[=patternGrob]{patternGrob()}}.
+Unprefixed \code{{ggplot2}} aesthetics (see \code{unprefixed}) such as \code{fill}
+may be set by the geom's own defaults so their defaults may not apply with \code{{ggpattern}}.}
 
 \item{unprefixed}{A character vector of parameter names without the \code{pattern_} prefix
 that the pattern reads so that \code{defaults} may set them.
@@ -65,6 +75,21 @@ also work with \code{\link[=grid.pattern]{grid.pattern()}}.
 Since such patterns are rare any other unprefixed name
 (e.g. \code{fill} or \code{spacing} instead of \code{pattern_fill} or \code{pattern_spacing})
 is an error of class \code{"gridpattern_error_unprefixed_defaults"}.}
+
+\item{key_scaling}{A named numeric vector of the parameters that a numeric \code{legend} key
+(see \code{\link[=patternGrob]{patternGrob()}}) zooms by \code{pattern_key_scale_factor}
+if \code{pattern_units} isn't \dQuote{snpc}
+(\dQuote{snpc} lengths are instead zoomed by the larger legend viewport).
+Each value is the power of \code{pattern_key_scale_factor} the parameter is multiplied by:
+\code{1} for a length in \code{pattern_units} units and \code{-1} for an inverse length
+e.g. the "wave" pattern uses
+\code{c(pattern_spacing = 1, pattern_xoffset = 1, pattern_yoffset = 1, pattern_amplitude = 1, pattern_frequency = -1)}.
+This is the complete set of zoomed parameters (it replaces rather than adds to the default)
+so leave out \code{pattern_spacing}, \code{pattern_xoffset}, or \code{pattern_yoffset}
+if the pattern doesn't use them as lengths.
+Applies to both supplied and default parameter values
+after all the defaults are filled in.
+Names must be \code{pattern_} prefixed unless listed in \code{unprefixed}.}
 
 \item{env}{The environment used to determine the \dQuote{owner} of the pattern.
 If writing a function that registers patterns on behalf of its caller
@@ -135,6 +160,16 @@ Package code that relies on a particular pattern should use its qualified name
 (e.g. \code{"gridpattern::stripe"}) since other packages (or users) may register patterns
 with the same bare name.
 }
+\section{Conditions}{
+
+If a pattern newly registered by the user (i.e. not by a package) shares its name with another pattern
+\code{register_pattern()} gives a message of class \code{"gridpattern_pattern_conflict"}
+with the field \code{pattern} (the bare pattern name) saying which pattern it conflicts with
+(or is masked by, if another pattern with that name is preferred).
+It can be muffled by e.g. \code{suppressMessages(expr, classes = "gridpattern_pattern_conflict")}.
+The errors thrown when such a conflicting name is later used are described in \code{\link[=prefer_pattern]{prefer_pattern()}}.
+}
+
 \examples{
 create_pattern_polygon <- function(params, boundary_df, aspect_ratio, legend = FALSE) {
   grid::polygonGrob(boundary_df$x, boundary_df$y, boundary_df$id,
@@ -142,8 +177,8 @@ create_pattern_polygon <- function(params, boundary_df, aspect_ratio, legend = F
 }
 x_hex <- 0.5 + 0.5 * cos(seq(2 * pi / 4, by = 2 * pi / 6, length.out = 6))
 y_hex <- 0.5 + 0.5 * sin(seq(2 * pi / 4, by = 2 * pi / 6, length.out = 6))
-# don't clobber any pre-existing "polygon" pattern
-if (!has_pattern("polygon")) {
+# don't clobber (nor conflict with) any pre-existing "polygon" pattern
+if (!has_registered_pattern("polygon")) {
   register_pattern("polygon", create_pattern_polygon)
   grid::grid.newpage()
   grid.pattern("polygon", x_hex, y_hex, fill = "blue")

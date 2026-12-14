@@ -40,8 +40,12 @@ patternGrob(
 }
 \arguments{
 \item{pattern}{Name of pattern.  See Details section for a list of supported patterns.
+An \code{NA} pattern draws nothing (like \code{"none"}).
 Builtin patterns may also be referred to by their qualified name e.g. \code{"gridpattern::stripe"}
 and custom patterns registered by packages by \code{"pkg::name"}.
+A qualified name \code{"pkg::name"} (or a bare name preferred to a pattern of \code{{pkg}},
+see \code{\link[=prefer_pattern]{prefer_pattern()}}) loads \code{{pkg}}'s namespace (if installed and not yet loaded)
+so it may register its patterns (like \code{pkg::fn} does).
 See \code{\link[=register_pattern]{register_pattern()}} for more information.}
 
 \item{x}{A numeric vector or unit object specifying x-locations of the pattern boundary.}
@@ -53,7 +57,31 @@ All locations within the same \code{id} belong to the same boundary.}
 
 \item{...}{Pattern parameters.}
 
-\item{legend}{Whether this is intended to be drawn in a legend or not.}
+\item{legend}{Whether this is intended to be drawn in a legend (key) or not.
+Either a logical value or a non-negative number:
+\describe{
+\item{\code{FALSE} or \code{0}}{Not a legend key (the default).}
+\item{\code{TRUE} or \code{1}}{A legend key drawn at the scale of the key.}
+\item{A positive number \code{s}}{A legend key showing (the centre of) the pattern
+as it would be drawn in an area \code{s} times the width and height of the key
+i.e. the pattern is drawn in a centred viewport \code{s} times larger than the key
+(and clipped to the boundary).
+Relative lengths such as \dQuote{snpc} spacings and offsets are then \code{s} times
+larger relative to the key while absolute lengths such as line widths, font sizes,
+\dQuote{cm} units, and (a user-set) \code{pattern_res} are unchanged
+(the default \code{pattern_res} is \code{s} times larger so array patterns resemble the plot panels).
+This is what \code{{ggpattern}} uses so its legend keys resemble its plot panels.}
+}
+A numeric \code{legend} key is also zoomed by the \code{pattern_key_scale_factor} parameter (default \code{1}):
+the viewport is \code{legend * pattern_key_scale_factor} times larger than the key and
+if \code{pattern_units} isn't \dQuote{snpc} the pattern's \code{key_scaling} parameters
+(by default \code{pattern_spacing}, \code{pattern_xoffset}, and \code{pattern_yoffset})
+are multiplied by (a power of) \code{pattern_key_scale_factor}
+(see the \code{key_scaling} argument of \code{\link[=register_pattern]{register_pattern()}}).
+A logical \code{legend} isn't zoomed by \code{pattern_key_scale_factor} (the caller zooms it if desired,
+as \code{{ggpattern}} 1.3.1 and earlier do) so \code{TRUE} and \code{1} differ if it isn't \code{1}
+(although the "magick" pattern scales its image by it either way).
+Pattern functions are always passed a logical \code{legend} value.}
 
 \item{prefix}{Prefix to prepend to the name of each of the pattern parameters in \code{...}.
 For compatibility with \code{ggpattern} most underlying functions assume parameters beginning with \code{pattern_}.}
@@ -174,13 +202,16 @@ See \code{\link[=grid.pattern_weave]{grid.pattern_weave()}} for more information
    grid.pattern("image", x_hex, y_hex, filename=logo_filename, type="fit")
  }
  if (suppressPackageStartupMessages(requireNamespace("magick", quietly = TRUE))) {
-   # 'plasma' pattern
+   # 'plasma' pattern (pseudorandom: seed it for a reproducible image)
+   magick::magick_set_seed(42)
    grid::grid.newpage()
    grid.pattern("plasma", x_hex, y_hex, fill="green")
  }
  }
 }
 \seealso{
-\url{https://coolbutuseless.github.io/package/ggpattern/index.html}
+\code{\link[=prefer_pattern]{prefer_pattern()}} for the (classed) errors thrown for an unknown or ambiguous \code{pattern} name,
+\code{\link[=as.patternGrob]{as.patternGrob()}} for a pattern grob whose boundary is (the area of) a grid grob
+and \url{https://coolbutuseless.github.io/package/ggpattern/index.html}
 for more details on the \code{ggpattern} package.
 }

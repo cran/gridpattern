@@ -18,14 +18,14 @@ grid.pattern_regular_polygon(
   yoffset = 0,
   units = "snpc",
   scale = 0.5,
-  shape = "convex4",
+  shape = "convex6",
   grid = "square",
   type = NULL,
   subtype = NULL,
   rot = 0,
   alpha = gp$alpha \%||\% NA_real_,
   linetype = gp$lty \%||\% 1,
-  linewidth = size \%||\% gp$lwd \%||\% 1,
+  linewidth = size \%||\% gp$lwd \%||\% 0.5,
   size = NULL,
   default.units = "npc",
   name = NULL,
@@ -58,7 +58,9 @@ All locations within the same \code{id} belong to the same boundary.}
 
 \item{yoffset}{Shift pattern along y axis (in \code{units} units).}
 
-\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.}
+\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.
+Either \dQuote{snpc} (lengths relative to the viewport) or an absolute unit such as \dQuote{cm} or \dQuote{in}
+(\dQuote{npc}, \dQuote{native}, and \dQuote{null} aren't allowed).}
 
 \item{scale}{For star polygons, multiplier (between 0 and 1)
 applied to exterior radius to get interior radius.}
@@ -138,9 +140,9 @@ grid.pattern_regular_polygon(x_hex, y_hex, shape = "square",
                              fill = c("black", "red", "blue", "yellow"),
                              angle = 0, density = 1.0, spacing = 0.2)
 
-# checker pattern using the default "convex4" shape
+# checker pattern using the "convex4" shape
 grid::grid.newpage()
-grid.pattern_regular_polygon(x_hex, y_hex, density = 1.0,
+grid.pattern_regular_polygon(x_hex, y_hex, shape = "convex4", density = 1.0,
                              colour = "black", fill = "blue")
 
 # using a "twill_zigzag" 'weave' pattern

@@ -5,6 +5,8 @@
 #'
 #' @inheritParams grid.pattern_circle
 #' @param units [grid::unit()] units for `amplitude`, `frequency`, `spacing`, `xoffset`, and `yoffset` parameters.
+#'              Either \dQuote{snpc} (lengths relative to the viewport) or an absolute unit such as \dQuote{cm} or \dQuote{in}
+#'              (\dQuote{npc}, \dQuote{native}, and \dQuote{null} aren't allowed).
 #' @param amplitude Wave amplitude (in `units` units)
 #' @param frequency Linear frequency (in inverse `units` units)
 #' @param type One of the following (see `names_wave` for the canonical list):
@@ -81,7 +83,7 @@ grid.pattern_wave <- function(
 	frequency = 1 / spacing,
 	alpha = gp$alpha %||% NA_real_,
 	linetype = gp$lty %||% 1,
-	linewidth = size %||% gp$lwd %||% 1,
+	linewidth = size %||% gp$lwd %||% 0.5,
 	size = NULL,
 	grid = "square",
 	type = "indented",
@@ -144,40 +146,31 @@ names_wave <- c(
 )
 
 create_pattern_wave_via_sf <- function(params, boundary_df, aspect_ratio, legend = FALSE) {
-	if (abs(params$pattern_density - 1) < .Machine$double.eps^0.5) {
-		params$pattern_density <- 1 - 1e-6
-	}
-	stopifnot(params$pattern_density <= 1)
-
 	# work in 'bigpts' instead 'npc' / 'snpc' units so we don't worry about the aspect ratio
 	default.units <- "bigpts"
 	boundary_df <- convert_polygon_df_units(boundary_df, default.units)
 	params <- convert_params_units(params, default.units)
-	params$pattern_amplitude <- convertX(
-		unit(params$pattern_amplitude, params$pattern_units),
-		default.units,
-		valueOnly = TRUE
+	params$pattern_amplitude <- convert_length(
+		params$pattern_amplitude,
+		params$pattern_units,
+		default.units
 	)
-	params$pattern_wavelength <- convertX(
-		unit(1 / params$pattern_frequency, params$pattern_units),
-		default.units,
-		valueOnly = TRUE
+	params$pattern_wavelength <- convert_length(
+		1 / params$pattern_frequency,
+		params$pattern_units,
+		default.units
 	)
 	vpm <- get_vp_measurements(default.units)
 
 	# create grid of points large enough to cover viewport no matter the angle
 	grid_xy <- get_xy_grid(params, vpm, wavelength = TRUE)
 
-	fill <- update_alpha(params$pattern_fill, params$pattern_alpha)
-	col <- update_alpha(params$pattern_colour, params$pattern_alpha)
-	lwd <- params$pattern_linewidth * .pt
-	lty <- params$pattern_linetype
-	density <- params$pattern_density
-
-	n_par <- max(lengths(list(fill, col, lwd, lty, density)))
+	# (like the stripes of the "stripe" pattern the rows of waves cycle their parameters by row)
+	sp <- stripe_params(params)
+	n_par <- sp$n_par
 
 	if (isTRUE(params$pattern_stagger) && n_par %% 2L == 1L) {
-		halfwidth <- 0.5 * grid_xy$v_spacing * params$pattern_density
+		halfwidth <- 0.5 * grid_xy$v_spacing * max(sp$density)
 		if (2 * (params$pattern_amplitude + halfwidth) > n_par * grid_xy$v_spacing) {
 			abort(c(
 				"Wave stagger bands overlap between adjacent rows.",
@@ -186,24 +179,12 @@ create_pattern_wave_via_sf <- function(params, boundary_df, aspect_ratio, legend
 		}
 	}
 
-	fill <- rep_len_fill(fill, n_par)
-	col <- rep_len(col, n_par)
-	lwd <- rep_len(lwd, n_par)
-	lty <- rep_len(lty, n_par)
-	density <- rep_len(density, n_par)
+	boundary_sf <- convert_polygon_df_to_polygon_sf(boundary_df, buffer_dist = 0)
 
 	gl <- gList()
 	for (i_par in seq_len(n_par)) {
-		gp <- gpar(
-			col = col[i_par],
-			fill = fill[[i_par]],
-			lwd = lwd[i_par],
-			lty = lty[i_par],
-			lineend = 'square'
-		)
-
-		boundary_sf <- convert_polygon_df_to_polygon_sf(boundary_df, buffer_dist = 0)
-
+		# (the wave builders read the density of this group's rows from `params`)
+		params$pattern_density <- sp$density[i_par]
 		waves_sf <- create_waves_sf(params, grid_xy, vpm, i_par, n_par)
 		clipped_waves_sf_bot <- tryCatch(
 			sf::st_intersection(waves_sf, boundary_sf),
@@ -231,10 +212,11 @@ create_pattern_wave_via_sf <- function(params, boundary_df, aspect_ratio, legend
 			}
 		)
 		name <- paste0("wave.", i_par)
+		gp <- stripe_gpar(sp, i_par)
 		grob <- sf_multipolygon_to_polygon_grob(clipped_waves_sf_bot, gp, default.units, name)
 		gl <- append_gList(gl, grob)
 	}
-	gTree(children = gl, name = "regular_polygon")
+	gTree(children = gl, name = "wave")
 }
 
 create_waves_sf <- function(params, grid_xy, vpm, i_par, n_par) {

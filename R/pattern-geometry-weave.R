@@ -55,7 +55,7 @@ grid.pattern_weave <- function(
 	units = "snpc",
 	alpha = gp$alpha %||% NA_real_,
 	linetype = gp$lty %||% 1,
-	linewidth = size %||% gp$lwd %||% 1,
+	linewidth = size %||% gp$lwd %||% 0.5,
 	size = NULL,
 	grid = "square",
 	type = "plain",
@@ -98,20 +98,24 @@ grid.pattern_weave <- function(
 }
 
 create_pattern_weave_via_sf <- function(params, boundary_df, aspect_ratio, legend = FALSE) {
-	# 'weft' 'yarns' will just be normal (horizontal) stripes
-	grob_weft <- create_crosshatch_via_sf_helper(params, boundary_df, add_top_hatch = FALSE)
-	grob_weft <- editGrob(grob_weft, name = "weft")
+	# (the squares of the warp covered by the weft are sized by one `density`, see `create_warp_covered_sf()`)
+	if (length(params$pattern_density) != 1L) {
+		abort("The \"weave\" pattern needs a single `density` value.")
+	}
 	# we'll compute 'covered' and 'uncovered' 'warp' rectangles to represent warp 'yarns'
+	# (first: its grid density check should fail before the weft's many stripes are built)
 	l <- create_warp_via_sf(params, boundary_df)
+	# 'weft' 'yarns' will just be normal (horizontal) stripes
+	grob_weft <- create_crosshatch_via_sf_helper(
+		params,
+		boundary_df,
+		add_top_hatch = FALSE,
+		name = "weft"
+	)
 	grobTree(l$warp_covered, grob_weft, l$warp_uncovered, name = "weave")
 }
 
 create_warp_via_sf <- function(params, boundary_df) {
-	if (abs(params$pattern_density - 1) < .Machine$double.eps^0.5) {
-		params$pattern_density <- 1 - 1e-6
-	}
-	stopifnot(params$pattern_density <= 1)
-
 	# work in 'bigpts' instead 'npc' / 'snpc' units so we don't worry about the aspect ratio
 	default.units <- "bigpts"
 	boundary_df <- convert_polygon_df_units(boundary_df, default.units)
@@ -120,12 +124,11 @@ create_warp_via_sf <- function(params, boundary_df) {
 
 	# create grid of points large enough to cover viewport no matter the angle
 	grid_xy <- get_xy_grid(params, vpm)
+	check_grid_density(grid_xy)
 
-	fill <- update_alpha(params$pattern_fill2, params$pattern_alpha)
-	col <- update_alpha(params$pattern_colour, params$pattern_alpha)
-	lwd <- params$pattern_linewidth * .pt
-	lty <- params$pattern_linetype
-	gp <- gpar(col = col, fill = fill, lwd = lwd, lty = lty, lineend = 'square')
+	# the warp yarns are vertical stripes with one group of stripes per `fill2` (etc.) value (see `stripes_grob()`)
+	sp <- stripe_params(params, fill = params$pattern_fill2)
+	params$pattern_density <- sp$density[1L] # (the one `density` of a weave, see `create_pattern_weave_via_sf()`)
 
 	m_weave <- pattern_weave(
 		params$pattern_type,
@@ -134,51 +137,51 @@ create_warp_via_sf <- function(params, boundary_df) {
 		ncol = length(grid_xy$x)
 	)
 
-	# compute vertical stripes clipped to boundary
 	boundary_sf <- convert_polygon_df_to_polygon_sf(boundary_df, buffer_dist = 0)
-	stripes_sf <- create_v_stripes_sf(params, grid_xy, vpm)
-	clipped_stripes_sf <- sf::st_intersection(stripes_sf, boundary_sf)
 
 	# compute warp squares covered by weft lines
-	warp_covered_sf <- create_warp_covered_sf(params, grid_xy, vpm, m_weave)
+	warp_covered_sf <- create_warp_covered_sf(params, grid_xy, vpm, m_weave, boundary_df)
 	warp_covered_sf <- sf::st_buffer(warp_covered_sf, dist = 0)
-	clipped_covered_sf <- sf::st_intersection(clipped_stripes_sf, warp_covered_sf)
 
-	# warp rectangles not covered by weft lines is just stripes minus under squares
-	buffered_covered_sf <- sf::st_buffer(clipped_covered_sf, vpm$length / 1e9)
-	clipped_uncovered_sf <- sf::st_difference(clipped_stripes_sf, buffered_covered_sf)
+	covered_sfs <- uncovered_sfs <- vector("list", sp$n_par)
+	for (i_par in seq_len(sp$n_par)) {
+		# compute vertical stripes clipped to boundary
+		grid_xy_par <- stripe_group(grid_xy, i_par, sp$n_par, horizontal = FALSE)
+		clipped_stripes_sf <- clip_stripes_sf(
+			params,
+			grid_xy_par,
+			vpm,
+			boundary_sf,
+			horizontal = FALSE
+		)
+		covered_sfs[[i_par]] <- sf::st_intersection(clipped_stripes_sf, warp_covered_sf)
 
-	grob_uncovered <- sf_multipolygon_to_polygon_grob(
-		clipped_uncovered_sf,
-		gp,
-		default.units,
-		"warp_uncovered"
+		# warp rectangles not covered by weft lines is just stripes minus under squares
+		buffered_covered_sf <- sf::st_buffer(covered_sfs[[i_par]], vpm$length / 1e9)
+		uncovered_sfs[[i_par]] <- sf::st_difference(clipped_stripes_sf, buffered_covered_sf)
+	}
+
+	# (the covered and uncovered pieces of a warp yarn are the same colour)
+	list(
+		warp_covered = stripe_groups_grob(covered_sfs, sp, default.units, "warp_covered"),
+		warp_uncovered = stripe_groups_grob(uncovered_sfs, sp, default.units, "warp_uncovered")
 	)
-
-	grob_covered <- sf_multipolygon_to_polygon_grob(
-		clipped_covered_sf,
-		gp,
-		default.units,
-		"warp_covered"
-	)
-
-	list(warp_uncovered = grob_uncovered, warp_covered = grob_covered)
 }
 
-create_warp_covered_sf <- function(params, grid_xy, vpm, m_weave) {
+# the (rotated) squares around the grid points covered by weft yarns
+create_warp_covered_sf <- function(params, grid_xy, vpm, m_weave, boundary_df) {
 	halfwidth <- 0.5 * grid_xy$h_spacing * params$pattern_density
-	# need list of lists each containing a five row matrix of rectangle vertices
-	l_rects <- list()
-	for (i in seq_len(nrow(m_weave))) {
-		for (j in seq_len(ncol(m_weave))) {
-			if (!m_weave[i, j]) {
-				x0 <- grid_xy$x[j]
-				y0 <- grid_xy$y[i]
-				x <- x0 + c(-1, -1, 1, 1) * halfwidth
-				y <- y0 + c(-1, 1, 1, -1) * halfwidth
-				l_rects <- append(l_rects, list(polygon_ring(x, y, params$pattern_angle, vpm)))
-			}
-		}
-	}
-	sf::st_multipolygon(l_rects)
+	angle <- params$pattern_angle
+	# only the squares that can reach the boundary matter (the warp is clipped to it)
+	bbox <- boundary_bbox(boundary_df, margin = sqrt(2) * halfwidth)
+	xy <- get_xy_par_within(grid_xy, FALSE, m_weave, "square", grid_xy$h_spacing, angle, vpm, bbox)
+	# the closed ring of a square (rotated about its centre) around each point
+	square <- rotate_xy(
+		c(-1, -1, 1, 1, -1) * halfwidth,
+		c(-1, 1, 1, -1, -1) * halfwidth,
+		angle,
+		0,
+		0
+	)
+	sf::st_multipolygon(xy_rings(xy$x, xy$y, square))
 }

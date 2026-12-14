@@ -43,7 +43,7 @@ grid.pattern_line <- function(
 	alpha = gp$alpha %||% NA_real_,
 	lineend = gp$lineend %||% "round",
 	linetype = gp$lty %||% 1,
-	linewidth = size %||% gp$lwd %||% 1,
+	linewidth = size %||% gp$lwd %||% 0.5,
 	size = NULL,
 	stagger = FALSE,
 	use_R4.1_masks = getOption(
@@ -51,7 +51,7 @@ grid.pattern_line <- function(
 		getOption("ggpattern_use_R4.1_features")
 	),
 	png_device = NULL,
-	res = getOption("ggpattern_res", 72),
+	res = NULL,
 	default.units = "npc",
 	name = NULL,
 	gp = gpar(),
@@ -112,7 +112,7 @@ lty_period_sum <- function(lty) {
 	if (is.null(pat)) {
 		return(0L)
 	}
-	sum(strtoi(strsplit(pat, "")[[1L]], base = 16L))
+	strsplit(pat, "")[[1L]] |> strtoi(base = 16L) |> sum()
 }
 
 # Expand one row of a staggered pattern into explicit solid on-segments.

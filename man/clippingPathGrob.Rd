@@ -10,7 +10,7 @@ clippingPathGrob(
   use_R4.1_clipping = getOption("ggpattern_use_R4.1_clipping",
     getOption("ggpattern_use_R4.1_features")),
   png_device = NULL,
-  res = getOption("ggpattern_res", 72),
+  res = NULL,
   name = NULL,
   gp = gpar(),
   vp = NULL
@@ -19,7 +19,11 @@ clippingPathGrob(
 \arguments{
 \item{clippee}{Grob to be clipped}
 
-\item{clipper}{Grob that defines clipping region}
+\item{clipper}{Grob that defines clipping region.
+Like native clipping paths the raster fallbacks ignore its graphical parameters
+(e.g. a stroke or a semi-transparent fill)
+although if \code{use_R4.1_clipping} is \code{FALSE} and the \code{png_device} doesn't support clipping paths
+only its filled shapes (not e.g. lines or text) clip.}
 
 \item{use_R4.1_clipping}{If \code{TRUE} use the grid clipping path feature introduced in R v4.1.0.
 If \code{FALSE} do a \code{rasterGrob} approximation.
@@ -31,10 +35,14 @@ and the grid clipping path feature does not nest.}
 If \code{NULL} and suggested package \code{ragg} is available
 and versions are high enough we directly capture clipped raster via \code{\link[ragg:agg_capture]{ragg::agg_capture()}}.
 Otherwise we will use \code{png_device}
-(default \code{\link[ragg:agg_png]{ragg::agg_png()}} if available else \code{\link[grDevices:png]{grDevices::png()}}) and \code{\link[png:readPNG]{png::readPNG()}}
+(default \code{grDevices::png(type = "cairo")} if R has Cairo and PNG support
+else \code{\link[ragg:agg_png]{ragg::agg_png()}} if available else \code{\link[grDevices:png]{grDevices::png()}})
+and \code{\link[png:readPNG]{png::readPNG()}}
 to manually compute a clipped raster.}
 
-\item{res}{Resolution of desired \code{rasterGrob} in pixels per inch if \code{use_R4.1_clipping} is \code{FALSE}.}
+\item{res}{Resolution of desired \code{rasterGrob} in pixels per inch if \code{use_R4.1_clipping} is \code{FALSE}.
+If \code{NULL} (the default) or \code{NA} then \code{getOption("ggpattern_res")} or else
+(a little more than) the resolution of the graphics device it is drawn on.}
 
 \item{name}{ A character identifier. }
 

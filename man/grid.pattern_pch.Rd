@@ -25,7 +25,7 @@ grid.pattern_pch(
   rot = 0,
   alpha = gp$alpha \%||\% NA_real_,
   linetype = gp$lty \%||\% 1,
-  linewidth = size \%||\% gp$lwd \%||\% 1,
+  linewidth = size \%||\% gp$lwd \%||\% 0.5,
   size = NULL,
   default.units = "npc",
   name = NULL,
@@ -58,13 +58,16 @@ All locations within the same \code{id} belong to the same boundary.}
 
 \item{yoffset}{Shift pattern along y axis (in \code{units} units).}
 
-\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.}
+\item{units}{\code{\link[grid:unit]{grid::unit()}} units for \code{spacing}, \code{xoffset}, and \code{yoffset} parameters.
+Either \dQuote{snpc} (lengths relative to the viewport) or an absolute unit such as \dQuote{cm} or \dQuote{in}
+(\dQuote{npc}, \dQuote{native}, and \dQuote{null} aren't allowed).}
 
 \item{scale}{For star polygons, multiplier (between 0 and 1)
 applied to exterior radius to get interior radius.}
 
-\item{shape}{An integer from \code{0} to \code{25} or \code{NA}.
+\item{shape}{An integer vector with values from \code{0} to \code{25} or \code{NA} (draw nothing).
 See \code{\link[graphics:points]{graphics::points()}} for more details.
+A length-one \code{NaN} is treated as unset (i.e. the default shape \code{1}).
 Note we only support these shapes and do not
 support arbitrary ASCII / Unicode characters.}
 

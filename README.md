@@ -12,6 +12,7 @@
 * [Using these patterns with the "ggpattern" package](#ggpattern)
 * [Using these patterns with the "ggplot2" package](#ggplot2)
 * [Using these patterns with the "piecepackr" package](#piecepackr)
+* [Other packages that register patterns](#third-party)
 
 ## <a name="overview">Overview</a>
 
@@ -54,12 +55,23 @@ as well as several original patterns.
 
 ## <a name="installation">Installation</a>
 
-To install the development version use the following command in R:
-
-
+You can install the development version from [R-universe](https://trevorld.r-universe.dev/gridpattern)
 
 ``` r
+install.packages('gridpattern', repos = c('https://trevorld.r-universe.dev', 'https://cloud.r-project.org'))
+```
+
+or straight from the source hosted on Github using the `{remotes}` package:
+
+``` r
+# install.packages("remotes")
 remotes::install_github("trevorld/gridpattern")
+```
+
+You can install the CRAN release version using:
+
+``` r
+install.packages("gridpattern")
 ```
 
 ## <a name="examples">Examples</a>
@@ -113,23 +125,23 @@ red <- grDevices::rgb(0.80, 0.40, 0.00)
 green <- grDevices::rgb(0.00, 0.60, 0.50)
 grid.rect(gp = gpar(fill = yellow, col = NA))
 gp <- gpar(fill = red, col = "black")
-grid.pattern_stripe(grid = "hex_circle", density = 0.25, spacing = 0.3,
+grid.pattern_stripe(grid = "hex_circle", density = (sqrt(3) - 1) / 3, spacing = 0.3,
                     angle = 0, gp = gp)
-grid.pattern_stripe(grid = "hex_circle", density = 0.25, spacing = 0.3,
+grid.pattern_stripe(grid = "hex_circle", density = (sqrt(3) - 1) / 3, spacing = 0.3,
                     angle = -60, gp = gp)
-grid.pattern_stripe(grid = "hex_circle", density = 0.25, spacing = 0.3,
+grid.pattern_stripe(grid = "hex_circle", density = (sqrt(3) - 1) / 3, spacing = 0.3,
                     angle = 60, gp = gp)
 gp <- gpar(fill = blue, col = "black")
 grid.pattern_regular_polygon(shape = "convex12", grid = "hex_circle", rot = 15,
-                             density = 0.82, spacing = 0.3, angle = 0, gp = gp)
+                             density = sqrt(2 / 3), spacing = 0.3, angle = 0, gp = gp)
 gp <- gpar(fill = green, col = "black")
 scale <- star_scale(12, 30)
 grid.pattern_regular_polygon(shape = "star12", grid = "hex_circle", rot = 15,
-                             density = 0.82, spacing = 0.3, angle = 0, gp = gp,
+                             density = sqrt(2 / 3), spacing = 0.3, angle = 0, gp = gp,
                              scale = scale)
 ```
 
-<img src="man/figures/README-rhombitrihexagonal-1.png" alt="Using several patterns to create a rhombitrihexgonal tiling variation"  />
+<img src="man/figures/README-truncated_trihexagonal-1.png" alt="Using several patterns to create a truncated trihexagonal tiling variation"  />
 
 ``` r
 gp <- gpar(fill = c("blue", "red", "yellow", "green"), col = "black")
@@ -289,3 +301,16 @@ pmap_piece(df, cfg=checkers1, default.units="in")
 ```
 
 <img src="man/figures/README-piecepackr-1.png" alt="A board game diagram using 'piecepackr' with custom patterned game pieces"  />
+
+## <a name="third-party">Other packages that register patterns</a>
+
+Other packages can provide their own patterns for use with `grid.pattern()` / `patternGrob()` / `patternFill()` (and hence `{ggpattern}`) by [registering them](https://trevorldavis.com/R/gridpattern/dev/articles/developing-patterns.html#package-registration) with `{gridpattern}`.
+Once such a package is loaded its patterns can be used by name (or by their qualified name `"pkg::name"`) and `registered_patterns()` lists all the currently available patterns and which package registers each of them.
+Packages known to register such patterns include:
+
+* [deeptime](https://williamgearty.com/deeptime/) registers a "geo" pattern
+  that draws the geologic patterns of the [FGDC Digital Cartographic Standard for Geologic Map Symbolization](https://ngmdb.usgs.gov/fgdc_gds/geolsymstd.php)
+  (the `pattern_type` is the FGDC pattern code e.g. `"607"` for a sandstone).
+* [ggCheysson](https://friendly.github.io/ggCheysson/) (>= 1.2.0) registers several patterns that recreate the hatched fills Émile Cheysson used in the *Albums de Statistique Graphique* (one pattern for each element of each of its pattern palettes e.g. `"1886_28-1"`).
+
+If your package registers patterns please [open an issue](https://github.com/trevorld/gridpattern/issues) so we can list it here.
