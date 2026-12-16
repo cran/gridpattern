@@ -1,7 +1,7 @@
-a92f400a3466955df2091fb4d9643c46 *DESCRIPTION
+f039afb80636cefcd9c5394e34fccbf1 *DESCRIPTION
 f2deb0a78386ba899082d1117d12d544 *LICENSE
 cdc7b17d9df1a7919f56232a7414091c *NAMESPACE
-e9e02cd7f018f7f71b90a9512bd887fb *NEWS.md
+95eac42afc758eb936dd29526fa883d6 *NEWS.md
 bc2c635f35e5cbb364000695f6192c69 *R/alphaMaskGrob.R
 b5352ef57a17eb8868035984e37cb1eb *R/area_boundaries.R
 c7f0b818868c264c6773942ff181d426 *R/as.patternGrob.R
@@ -262,7 +262,7 @@ fe8aa7edefa8cdd5f3795208635cef09 *tests/testthat/test_aRtsy.R
 e82e734155df26d1eade6dcc9fdb397c *tests/testthat/test_as_patternGrob.R
 3a7e69d7c8dc4e725deb62822e67bb4a *tests/testthat/test_geometry.R
 c4fa88e75b14fa88671e2e5251a8948d *tests/testthat/test_hex.R
-d4fb533c7cec75610bf8f8cf63114885 *tests/testthat/test_legend.R
+d7de79a9bfc8d5bc87094da0e3e680e9 *tests/testthat/test_legend.R
 e6992d443e46967a2dbbfffb394ecb7b *tests/testthat/test_pch.R
 73264cc46855437709d8f41eafc521ca *tests/testthat/test_registry.R
 0002847c5f0558d6e7425b430ea1afb0 *tests/testthat/test_square.R
